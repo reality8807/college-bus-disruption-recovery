@@ -1,0 +1,320 @@
+#include "campus.h"
+
+#include <limits.h>
+#include <string.h>
+
+static int hash_slot(const CampusState *state, int id)
+{
+    int slot = id % HASH_SLOTS;
+    while (state->student_index[slot] &&
+           state->students[state->student_index[slot] - 1].id != id)
+        slot = (slot + 1) % HASH_SLOTS;
+    return slot;
+}
+
+const Student *campus_find_student(const Campus *campus, int id)
+{
+    if (id <= 0)
+        return NULL;
+    const CampusState *state = &campus->state;
+    int ref = state->student_index[hash_slot(state, id)];
+    return ref ? &state->students[ref - 1] : NULL;
+}
+
+static int bus_index(const CampusState *state, int id)
+{
+    for (int i = 0; i < state->bus_count; ++i)
+        if (state->buses[i].id == id)
+            return i;
+    return -1;
+}
+
+static int pickup_index(const Bus *bus, int stop)
+{
+    for (int i = 0; i < bus->pickup_count; ++i)
+        if (bus->pickups[i] == stop)
+            return i;
+    return -1;
+}
+
+BusStatus campus_bus_status(const Bus *bus)
+{
+    if (bus->cancelled)
+        return BUS_CANCELLED;
+    return bus->route.count ? BUS_USABLE : BUS_BLOCKED;
+}
+
+int campus_bus_load(const Campus *campus, int bus_id)
+{
+    int load = 0;
+    if (bus_id > 0)
+        for (int i = 0; i < campus->state.student_count; ++i)
+            load += campus->state.students[i].bus_id == bus_id;
+    return load;
+}
+
+static WaitReason wait_reason(const CampusState *state, const Student *student)
+{
+    if (student->bus_id)
+        return NO_WAIT;
+    for (int i = 0; i < state->bus_count; ++i) {
+        const Bus *bus = &state->buses[i];
+        if (campus_bus_status(bus) == BUS_USABLE &&
+            pickup_index(bus, student->pickup) >= 0)
+            return ALL_ELIGIBLE_FULL;
+    }
+    return NO_USABLE_PICKUP;
+}
+
+WaitReason campus_wait_reason(const Campus *campus, const Student *student)
+{
+    return wait_reason(&campus->state, student);
+}
+
+static BusRoute calculate_route(const Campus *campus, const Bus *bus, RoutingStats *stats)
+{
+    BusRoute route = {.count = 1, .stops = {bus->depot}};
+    int from = bus->depot;
+    for (int i = 0; i <= bus->pickup_count; ++i) {
+        int to = i < bus->pickup_count ? bus->pickups[i] : campus->destination;
+        RouteResult leg = graph_route(&campus->graph, campus->state.closed, from, to, stats);
+        if (!leg.reachable)
+            return (BusRoute){0};
+        for (int j = 1; j < leg.count; ++j)
+            route.stops[route.count++] = leg.stops[j];
+        route.minutes += leg.minutes;
+        if (i < bus->pickup_count)
+            route.remaining[i] = route.minutes;
+        from = to;
+    }
+    for (int i = 0; i < bus->pickup_count; ++i)
+        route.remaining[i] = route.minutes - route.remaining[i];
+    return route;
+}
+
+static void route_active_buses(Campus *campus, RoutingStats *stats)
+{
+    for (int i = 0; i < campus->state.bus_count; ++i) {
+        Bus *bus = &campus->state.buses[i];
+        if (!bus->cancelled)
+            bus->route = calculate_route(campus, bus, stats);
+    }
+}
+
+static void enqueue(CampusState *state, int ref)
+{
+    Student *student = &state->students[ref - 1];
+    WaitQueue *queue = &state->waiting[student->priority];
+    if (queue->tail)
+        state->students[queue->tail - 1].next_waiting = ref;
+    else
+        queue->head = ref;
+    queue->tail = ref;
+    student->next_waiting = 0;
+}
+
+static int choose_bus(const CampusState *state, int stop, const int loads[MAX_BUSES])
+{
+    int best = -1, best_minutes = INT_MAX;
+    for (int i = 0; i < state->bus_count; ++i) {
+        const Bus *bus = &state->buses[i];
+        int pickup = pickup_index(bus, stop);
+        if (campus_bus_status(bus) != BUS_USABLE || pickup < 0 || loads[i] >= bus->capacity)
+            continue;
+        int minutes = bus->route.remaining[pickup];
+        if (best < 0 || minutes < best_minutes ||
+            (minutes == best_minutes && bus->id < state->buses[best].id)) {
+            best = i;
+            best_minutes = minutes;
+        }
+    }
+    return best;
+}
+
+static void recover_seats(CampusState *state)
+{
+    int loads[MAX_BUSES] = {0};
+    memset(state->waiting, 0, sizeof state->waiting);
+    /* Rebuild lanes in original request order, including newly displaced riders. */
+    for (int i = 0; i < state->student_count; ++i) {
+        Student *student = &state->students[i];
+        student->next_waiting = 0;
+        int bus = bus_index(state, student->bus_id);
+        if (bus >= 0 && campus_bus_status(&state->buses[bus]) == BUS_USABLE) {
+            ++loads[bus];
+        } else {
+            student->bus_id = 0;
+            enqueue(state, i + 1);
+        }
+    }
+    for (int lane = PRIORITY; lane < WAIT_LANES; ++lane) {
+        int ref = state->waiting[lane].head;
+        state->waiting[lane] = (WaitQueue){0};
+        while (ref) {
+            Student *student = &state->students[ref - 1];
+            int next = student->next_waiting;
+            int bus = choose_bus(state, student->pickup, loads);
+            if (bus >= 0) {
+                student->bus_id = state->buses[bus].id;
+                student->next_waiting = 0;
+                ++loads[bus];
+            } else {
+                enqueue(state, ref);
+            }
+            ref = next;
+        }
+    }
+}
+
+static const CampusState *save_snapshot(Campus *campus)
+{
+    if (campus->history_count == HISTORY_LIMIT) {
+        memmove(campus->history, campus->history + 1,
+                (HISTORY_LIMIT - 1) * sizeof campus->history[0]);
+        --campus->history_count;
+    }
+    CampusState *snapshot = &campus->history[campus->history_count++];
+    *snapshot = campus->state;
+    return snapshot;
+}
+
+bool campus_undo(Campus *campus)
+{
+    if (!campus->history_count)
+        return false;
+    campus->state = campus->history[--campus->history_count];
+    return true;
+}
+
+CampusResult campus_request(Campus *campus, int id, const char *name,
+                            int pickup, Priority priority)
+{
+    if (id <= 0 || !name || !*name || strlen(name) >= NAME_SIZE ||
+        pickup < 0 || pickup >= campus->graph.stop_count || pickup == campus->destination ||
+        (priority != PRIORITY && priority != STANDARD))
+        return CAMPUS_INVALID;
+    CampusState *state = &campus->state;
+    int slot = hash_slot(state, id);
+    if (state->student_index[slot])
+        return CAMPUS_DUPLICATE;
+    if (state->student_count == MAX_STUDENTS)
+        return CAMPUS_LIMIT;
+
+    Student request = {.id = id, .pickup = pickup, .priority = priority};
+    strcpy(request.name, name);
+    save_snapshot(campus);
+    state->students[state->student_count++] = request;
+    state->student_index[slot] = state->student_count;
+    recover_seats(state);
+    return CAMPUS_OK;
+}
+
+static bool route_changed(const Bus *before, const Bus *after)
+{
+    BusStatus status = campus_bus_status(before);
+    if (status != campus_bus_status(after))
+        return true;
+    if (status != BUS_USABLE)
+        return false;
+    const BusRoute *a = &before->route, *b = &after->route;
+    return a->minutes != b->minutes || a->count != b->count ||
+           memcmp(a->stops, b->stops, (size_t)a->count * sizeof a->stops[0]) ||
+           memcmp(a->remaining, b->remaining,
+                  (size_t)before->pickup_count * sizeof a->remaining[0]);
+}
+
+static void describe_incident(const CampusState *before, const CampusState *after,
+                              IncidentResult *result)
+{
+    bool changed[MAX_BUSES] = {0};
+    for (int i = 0; i < after->bus_count; ++i) {
+        const Bus *old = &before->buses[i], *new_bus = &after->buses[i];
+        changed[i] = route_changed(old, new_bus);
+        if (changed[i])
+            result->buses[result->bus_count++] = (BusChange){
+                old->id, campus_bus_status(old), campus_bus_status(new_bus),
+                old->route, new_bus->route
+            };
+    }
+    for (int i = 0; i < after->student_count; ++i) {
+        const Student *old = &before->students[i], *new_student = &after->students[i];
+        int bus = bus_index(before, old->bus_id);
+        WaitReason reason = wait_reason(after, new_student);
+        if (old->bus_id != new_student->bus_id || (bus >= 0 && changed[bus]) ||
+            wait_reason(before, old) != reason)
+            result->students[result->student_count++] =
+                (StudentChange){old->id, old->bus_id, new_student->bus_id, reason};
+    }
+}
+
+CampusResult campus_close_road(Campus *campus, int road, IncidentResult *result)
+{
+    if (road < 0 || road >= campus->graph.road_count)
+        return CAMPUS_INVALID;
+    if (campus->state.closed[road])
+        return CAMPUS_ALREADY_APPLIED;
+
+    const CampusState *before = save_snapshot(campus);
+    if (result)
+        *result = (IncidentResult){0};
+    campus->state.closed[road] = true;
+    route_active_buses(campus, result ? &result->routing : NULL);
+    recover_seats(&campus->state);
+    if (result)
+        describe_incident(before, &campus->state, result);
+    return CAMPUS_OK;
+}
+
+CampusResult campus_cancel_bus(Campus *campus, int bus_id, IncidentResult *result)
+{
+    int i = bus_index(&campus->state, bus_id);
+    if (i < 0)
+        return CAMPUS_INVALID;
+    if (campus->state.buses[i].cancelled)
+        return CAMPUS_ALREADY_APPLIED;
+
+    const CampusState *before = save_snapshot(campus);
+    campus->state.buses[i].cancelled = true;
+    recover_seats(&campus->state);
+    if (result) {
+        *result = (IncidentResult){0};
+        describe_incident(before, &campus->state, result);
+    }
+    return CAMPUS_OK;
+}
+
+void campus_reset(Campus *campus)
+{
+    campus->graph = (Graph){0};
+    campus->state = (CampusState){0};
+    campus->history_count = 0;
+    Graph *graph = &campus->graph;
+    int west = graph_add_stop(graph, "West Depot");
+    int east = graph_add_stop(graph, "East Depot");
+    int library = graph_add_stop(graph, "Library");
+    int market = graph_add_stop(graph, "Market");
+    int junction = graph_add_stop(graph, "Junction");
+    int destination = graph_add_stop(graph, "Campus");
+    campus->destination = destination;
+
+    graph_add_road(graph, library, destination, 4);
+    graph_add_road(graph, west, library, 2);
+    graph_add_road(graph, east, library, 3);
+    graph_add_road(graph, library, market, 2);
+    graph_add_road(graph, library, junction, 6);
+    graph_add_road(graph, market, destination, 5);
+    graph_add_road(graph, market, junction, 1);
+    graph_add_road(graph, junction, destination, 2);
+
+    CampusState *state = &campus->state;
+    state->bus_count = 2;
+    state->buses[0] = (Bus){.id = 1, .depot = west, .capacity = 2,
+                            .pickup_count = 1, .pickups = {library}};
+    state->buses[1] = (Bus){.id = 2, .depot = east, .capacity = 2,
+                            .pickup_count = 1, .pickups = {library}};
+    route_active_buses(campus, NULL);
+    campus_request(campus, 101, "Sam", library, STANDARD);
+    campus_request(campus, 102, "Priya", library, PRIORITY);
+    campus_request(campus, 103, "Mira", library, STANDARD);
+    campus->history_count = 0;
+}

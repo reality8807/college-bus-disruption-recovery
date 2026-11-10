@@ -1,0 +1,100 @@
+#include "routing.h"
+#include "fib_heap.h"
+
+#include <limits.h>
+
+static bool valid_stop(const Graph *graph, int stop)
+{
+    return stop >= 0 && stop < graph->stop_count;
+}
+
+int graph_add_stop(Graph *graph, const char *name)
+{
+    if (graph->stop_count == MAX_STOPS || !name || !*name)
+        return -1;
+    int stop = graph->stop_count++;
+    graph->stops[stop] = name;
+    graph->first_road[stop] = -1;
+    return stop;
+}
+
+int graph_add_road(Graph *graph, int from, int to, int minutes)
+{
+    if (graph->road_count == MAX_ROADS || !valid_stop(graph, from) ||
+        !valid_stop(graph, to) || minutes < 0 || minutes > MAX_ROAD_MINUTES)
+        return -1;
+    int id = graph->road_count++;
+    graph->roads[id] = (Road){from, to, minutes, graph->first_road[from]};
+    graph->first_road[from] = id;
+    return id;
+}
+
+static void record_decrease(RoutingStats *stats, int stop, int before, int after)
+{
+    ++stats->decreases;
+    if (stats->event_count < TRACE_LIMIT)
+        stats->events[stats->event_count++] = (DecreaseEvent){stop, before, after};
+}
+
+RouteResult graph_route(const Graph *graph, const bool closed[MAX_ROADS],
+                        int from, int to, RoutingStats *stats)
+{
+    RouteResult result = {0};
+    if (!valid_stop(graph, from) || !valid_stop(graph, to))
+        return result;
+
+    FibHeap heap = {0};
+    FibNode nodes[MAX_STOPS];
+    int distances[MAX_STOPS], previous[MAX_STOPS];
+    bool settled[MAX_STOPS] = {0};
+    for (int i = 0; i < graph->stop_count; ++i) {
+        distances[i] = INT_MAX;
+        previous[i] = -1;
+    }
+    distances[from] = 0;
+    fib_insert(&heap, &nodes[from], from, 0);
+    if (stats)
+        ++stats->inserts;
+
+    FibNode *min;
+    while ((min = fib_extract_min(&heap))) {
+        int stop = min->id;
+        if (stats)
+            ++stats->extracts;
+        if (stop == to)
+            break;
+        settled[stop] = true;
+        for (int id = graph->first_road[stop]; id >= 0; id = graph->roads[id].next) {
+            const Road *road = &graph->roads[id];
+            int next = road->to;
+            if (settled[next] || (closed && closed[id]))
+                continue;
+            int candidate = distances[stop] + road->minutes;
+            if (candidate >= distances[next])
+                continue;
+            if (distances[next] == INT_MAX) {
+                fib_insert(&heap, &nodes[next], next, candidate);
+                if (stats)
+                    ++stats->inserts;
+            } else {
+                fib_decrease_key(&heap, &nodes[next], candidate);
+                if (stats)
+                    record_decrease(stats, next, distances[next], candidate);
+            }
+            distances[next] = candidate;
+            previous[next] = stop;
+        }
+    }
+    if (!min)
+        return result;
+
+    int reverse[MAX_STOPS], count = 0;
+    for (int stop = to; stop >= 0; stop = previous[stop])
+        reverse[count++] = stop;
+    result.reachable = true;
+    result.minutes = distances[to];
+    result.count = count;
+    for (int i = 0; i < count; ++i)
+        result.stops[i] = reverse[count - i - 1];
+    return result;
+}
