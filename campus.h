@@ -77,6 +77,7 @@ typedef struct {
 } IncidentResult;
 
 void campus_reset(Campus *campus);
+void campus_reset_extended(Campus *campus);
 CampusResult campus_request(Campus *campus, int id, const char *name,
                             int pickup, Priority priority);
 /* Road IDs are zero-based graph indices. Incident output is optional. */

@@ -1,8 +1,30 @@
 # College Bus Disruption Recovery
 
-A C17 terminal application for a college transport coordinator. When a road closes, it reroutes buses through their scheduled pickups. If a bus is cancelled or loses access to a required stop, it tries to rebook displaced students on buses with room and shows who still needs a seat.
+A campus bus simulator with an interactive website and a Windows terminal dashboard. When a road closes, the C17 engine reroutes buses through their scheduled pickups. If a bus is cancelled or loses access to a required stop, the engine tries to rebook displaced students and shows who still needs a seat.
 
-## Build and run
+## Launch the website locally
+
+1. Clone the repository and open its root folder in a terminal. If you already have a clone, run `git pull` and start at step 2.
+
+   ```powershell
+   git clone https://github.com/reality8807/college-bus-disruption-recovery.git
+   cd college-bus-disruption-recovery
+   ```
+
+2. With Python 3 installed, start the local HTTP server from the repository root.
+
+   ```powershell
+   python -m http.server 8765 --bind 127.0.0.1 --directory web-showcase/dist
+   ```
+
+   On Windows, use `py -3` in place of `python` if you use the Python launcher. On macOS or Linux, use `python3` if that is your Python 3 command.
+
+3. Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) in your browser. Click **Open simulator**, then **Run timed demo** to watch a road closure and a bus cancellation.
+4. Press **Ctrl+C** in the server terminal when you’re done.
+
+The repository includes the compiled WebAssembly engine. The browser loads it over HTTP from the local server. **Extended campus** starts with 5 bus routes, 13 stops, 20 directed roads, and 23 student requests. Select **Quick demo** under **Sample network** for the original two-bus scenario. Use the site’s **Feature guide** to learn what each control does. [Feature walkthrough](FEATURES.md) · [WebAssembly build instructions](web-showcase/README.md)
+
+## Build and run the terminal app
 
 From this folder in Windows PowerShell, launch the live dashboard with:
 
@@ -59,6 +81,6 @@ Seat recovery uses a greedy policy. It processes priority before standard, prese
 
 The project brings road rerouting and capacity-aware passenger rebooking together in one explainable campus incident workflow. Related transit research models passenger redirection at larger scales. This demo uses a small, deterministic campus map and shows the outcome of each rule directly. [Related research on transit disruptions](https://arxiv.org/abs/2201.01437)
 
-The demo models a single pre-departure trip per bus, with every rider headed to Campus. Bookings and incidents are in memory and start from the same fixture each run. The C core returns structured route and incident results separately from terminal output. A future C HTTP adapter could use those results to serve an HTML/CSS/JavaScript frontend.
+The demo models a single pre-departure trip per bus, with every rider headed to Campus. Bookings and incidents are in memory and start from the selected sample network each run. The website runs the C routing and booking engine through WebAssembly, and the HTML, CSS, and JavaScript display the simulation and its results.
 
 The C tests exercise consolidation and cascading cuts, compare routing with a scan-based Dijkstra reference over 40 deterministic generated graphs, and verify the incident workflow, eligibility, priority and FIFO ordering, capacity, lookup, invalid input, and undo.

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Try a campus bus disruption and explore the C algorithms that reroute buses and rebook students.">
+  <title>Campus Bus Dispatch Lab</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true">CB</span><span>Campus Bus<strong>Dispatch Lab</strong></span></a>
+    <nav aria-label="Main navigation"><a href="#simulator">Simulator</a><a href="#features">Feature guide</a></nav>
+  </header>
+  <main id="top">
+    <section class="hero wrap" aria-labelledby="title">
+      <p class="eyebrow">C17 PROJECT SHOWCASE</p>
+      <h1 id="title">When the route changes,<br><em>who gets a ride?</em></h1>
+      <p>Close a road or cancel a bus. Watch the C engine find detours, move riders to available seats, and explain who’s still waiting.</p>
+      <div class="hero-actions"><a class="button primary" href="#simulator">Open simulator</a><a class="button outline" href="#features">Explore features</a></div>
+    </section>
+
+    <section class="wrap simulator" id="simulator" aria-labelledby="sim-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">DISPATCH CONSOLE</p><h2 id="sim-title">Run the campus network</h2></div>
+        <span class="mode"><span></span> Simulated operations</span>
+      </div>
+      <p id="loading" role="status">Loading the C routing engine…</p>
+      <div id="workspace" hidden>
+        <div class="scenario">
+          <div>
+            <label for="scenario">Sample network</label>
+            <select id="scenario" aria-describedby="scenario-summary">
+              <option value="extended" selected>Extended campus</option>
+              <option value="quick">Quick demo</option>
+            </select>
+          </div>
+          <p id="scenario-summary"></p>
+        </div>
+        <div class="metrics" aria-label="Network summary">
+          <div><span>Buses ready</span><strong id="ready"></strong></div>
+          <div><span>Seats booked</span><strong id="booked"></strong></div>
+          <div><span>Riders waiting</span><strong id="queued"></strong></div>
+          <div><span>Closed roads</span><strong id="closed"></strong></div>
+        </div>
+        <div class="dispatch">
+          <div class="map-card">
+            <div class="card-head"><h3>Campus route map</h3><span>Directed roads · minutes</span></div>
+            <div id="map-view" class="map-view" role="region" aria-label="Scrollable campus route map" tabindex="0">
+              <canvas id="map" width="660" height="330" role="img" aria-label="Campus road network. Road directions and times are also listed in the road selector."></canvas>
+            </div>
+            <div class="legend"><span><i class="green"></i> Bus route</span><span><i class="gray"></i> Open road</span><span><i class="red"></i> Closed road</span><span id="route-legend" hidden><i class="yellow"></i> Route query</span></div>
+            <div class="fleet" id="fleet"></div>
+          </div>
+          <div class="controls">
+            <h3>Incident controls</h3>
+            <p>Bus routes preserve every scheduled pickup they can still reach.</p>
+            <button id="demo" class="primary" type="button">Run timed demo</button>
+            <div id="countdown" class="countdown" role="status">Closes road 1 at 5 s and cancels Bus 1 at 12 s.</div>
+            <button id="stop-demo" type="button" hidden>Stop pending events</button>
+            <form id="close-form">
+              <label for="road">Road to close</label><select id="road" required></select>
+              <button type="submit" class="action">Close selected road</button>
+            </form>
+            <form id="cancel-form">
+              <label for="bus">Bus to cancel</label><select id="bus" required></select>
+              <button type="submit" class="action">Cancel selected bus</button>
+            </form>
+            <div class="control-row"><button type="button" id="undo">Undo <span id="depth"></span></button><button type="button" id="reset">Reset</button></div>
+          </div>
+        </div>
+        <div class="operations">
+          <section class="panel" aria-labelledby="activity-title"><h3 id="activity-title">Activity</h3><ol class="activity" id="activity" aria-live="polite"></ol></section>
+          <section class="panel" aria-labelledby="trace-title"><h3 id="trace-title">Fibonacci heap trace</h3><div id="trace" aria-live="polite"></div></section>
+        </div>
+        <div class="operations tools">
+          <section class="panel" aria-labelledby="riders-title">
+            <h3 id="riders-title">Riders &amp; waiting lists</h3>
+            <form id="lookup-form" class="inline-form"><label for="lookup">Find student by ID</label><div><input id="lookup" type="number" min="1" max="2147483647" placeholder="103" required><button type="submit">Find</button></div></form>
+            <p id="lookup-result" class="feedback" role="status"></p>
+            <div class="riders" id="riders"></div>
+          </section>
+          <section class="panel" aria-labelledby="tools-title">
+            <h3 id="tools-title">Booking &amp; route tools</h3>
+            <form id="book-form">
+              <div class="form-grid">
+                <label>Student ID<input id="student-id" type="number" min="1" max="2147483647" placeholder="104" required></label>
+                <label>Name<input id="student-name" maxlength="63" placeholder="Alex" required></label>
+                <label>Pickup<select id="pickup" required></select></label>
+                <label>Priority<select id="priority"><option value="0">Standard</option><option value="1">Priority</option></select></label>
+              </div>
+              <button type="submit">Request seat</button>
+            </form>
+            <p id="book-result" class="feedback" role="status"></p>
+            <form id="route-form">
+              <div class="form-grid"><label>From<select id="from" required></select></label><label>To<select id="to" required></select></label></div>
+              <button type="submit">Find fastest path</button>
+            </form>
+            <p id="route-result" class="feedback" role="status"></p>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section class="feature-section" id="features">
+      <div class="wrap">
+        <p class="eyebrow">FEATURE GUIDE</p><h2>How the system works</h2>
+        <p class="section-intro">Explore what each feature does and how to try it in the simulator or the Windows terminal.</p>
+        <div class="guide">
+          <details open><summary>Bus routes and capacity</summary><p>Each bus leaves a depot, visits its scheduled pickups in order, and ends at Campus. The fleet display shows the current path, total travel time, reservations, and whether the bus is ready, blocked, or cancelled. Use menu <code>1</code> in the numbered terminal.</p></details>
+          <details><summary>Road closures and detours</summary><p>A closure disables a road in one direction. Dijkstra recomputes the fastest open path for each leg while preserving the pickup order. If a required leg becomes unreachable, the bus is blocked and its riders enter seat recovery. Try road 1 for a detour or road 2 to block Bus 1. The live command is <code>close 1</code>.</p></details>
+          <details><summary>Bus cancellations and seat recovery</summary><p>Try cancelling Bus 1. The system keeps existing reservations on usable buses, then offers seats to displaced and waiting students. A replacement bus must serve the rider’s scheduled pickup and have room. The shortest remaining ride wins, with ties going to the lower bus ID. This greedy decision is made one rider at a time. The live command is <code>cancel 1</code>.</p></details>
+          <details><summary>Priority and standard waiting lists</summary><p>Two FIFO queues process priority requests first and preserve original request order within each lane. A rider remains queued when all eligible buses are full or no usable bus serves their pickup. The live command is <code>waiting</code>.</p></details>
+          <details><summary>Seat requests</summary><p>Enter a unique student ID, name, pickup, and priority. The engine assigns a seat or adds the rider to the correct waiting list. Duplicate IDs are rejected. Try <code>book 104 3 S Alex</code> in the live terminal for a standard request from Library.</p></details>
+          <details><summary>Student search</summary><p>A hash table looks up a student by ID and shows their pickup and assignment. Try ID 203 to find Isha in Extended campus, or ID 103 to find Mira in Quick demo and the live terminal.</p></details>
+          <details><summary>Shortest paths and the Fibonacci heap</summary><p>Choose two stops and find the fastest open path independently of seat availability. Dijkstra uses a Fibonacci min-heap to extract the next closest stop and update a stop’s tentative time when a faster path appears. Close Library → Campus and watch the trace show Junction’s estimate improve as Dijkstra explores a connection through Market. Try <code>route 3 6</code> in the live terminal.</p></details>
+          <details><summary>Undo and reset</summary><p>Undo restores one state snapshot, including roads, routes, bookings, and waiting lists. The stack keeps up to 16 successful changes. Reset reloads the starting scenario and clears the stack. Use <code>undo</code> or <code>reset</code> in the live terminal.</p></details>
+          <details><summary>Sample networks and timed simulation</summary><p>Choose Extended campus to explore five routes, or Quick demo for the original two buses. Switching networks starts a fresh run. In both examples, the timed demo closes Library → Campus after 5 seconds and cancels Bus 1 after 12 seconds. In Quick demo, Priya takes the spare seat on Bus 2, Sam waits, and Mira keeps her reservation. In Extended campus, riders from Bus 1 can be rebooked on two different bus routes.</p></details>
+          <details><summary>Live terminal controls</summary><p>You can keep typing as the live Windows terminal refreshes. Its commands include <code>roads</code>, <code>stops</code>, <code>help</code>, <code>stop</code>, and <code>quit</code>. The terminal uses the Quick demo network.</p></details>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer><div class="wrap"><strong>Campus Bus Dispatch Lab</strong><p>Sample data · One trip per bus · State resets on reload</p></div></footer>
+</body>
+</html>

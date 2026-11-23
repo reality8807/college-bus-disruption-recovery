@@ -318,3 +318,70 @@ void campus_reset(Campus *campus)
     campus_request(campus, 103, "Mira", library, STANDARD);
     campus->history_count = 0;
 }
+
+void campus_reset_extended(Campus *campus)
+{
+    enum {
+        WEST, NORTH, EAST, SOUTH, OAK, SPORTS, TECH, PINE,
+        LIBRARY, MARKET, JUNCTION, SOUTH_GATE, DESTINATION
+    };
+    static const char *const stops[] = {
+        "West Depot", "North Depot", "East Depot", "South Depot", "Oak Hall",
+        "Sports Centre", "Tech Park", "Pine Hall", "Library", "Market",
+        "Junction", "South Gate", "Campus"
+    };
+    static const Road roads[] = {
+        {LIBRARY, DESTINATION, 7, 0},
+        {WEST, OAK, 3, 0}, {NORTH, SPORTS, 3, 0},
+        {EAST, TECH, 3, 0}, {SOUTH, PINE, 3, 0},
+        {OAK, LIBRARY, 3, 0}, {SPORTS, LIBRARY, 4, 0},
+        {TECH, JUNCTION, 3, 0}, {PINE, SOUTH_GATE, 3, 0},
+        {SOUTH_GATE, DESTINATION, 6, 0}, {LIBRARY, MARKET, 3, 0},
+        {MARKET, JUNCTION, 2, 0}, {JUNCTION, DESTINATION, 4, 0},
+        {OAK, MARKET, 5, 0}, {MARKET, DESTINATION, 8, 0},
+        {SPORTS, MARKET, 5, 0}, {TECH, MARKET, 5, 0},
+        {PINE, JUNCTION, 6, 0}, {SOUTH_GATE, JUNCTION, 4, 0},
+        {LIBRARY, JUNCTION, 9, 0}
+    };
+    static const Bus fleet[] = {
+        {.id = 1, .depot = WEST, .capacity = 5, .pickup_count = 2, .pickups = {OAK, LIBRARY}},
+        {.id = 2, .depot = NORTH, .capacity = 5, .pickup_count = 2, .pickups = {SPORTS, LIBRARY}},
+        {.id = 3, .depot = EAST, .capacity = 5, .pickup_count = 2, .pickups = {TECH, JUNCTION}},
+        {.id = 4, .depot = SOUTH, .capacity = 5, .pickup_count = 2, .pickups = {PINE, SOUTH_GATE}},
+        {.id = 5, .depot = WEST, .capacity = 4, .pickup_count = 2, .pickups = {OAK, MARKET}}
+    };
+    static const struct {
+        const char *name;
+        int pickup;
+        Priority priority;
+    } requests[] = {
+        {"Asha", OAK, PRIORITY}, {"Dev", LIBRARY, STANDARD},
+        {"Isha", LIBRARY, PRIORITY}, {"Kabir", LIBRARY, STANDARD},
+        {"Leena", LIBRARY, PRIORITY}, {"Manav", LIBRARY, STANDARD},
+        {"Neha", LIBRARY, STANDARD}, {"Omar", SPORTS, STANDARD},
+        {"Pari", TECH, STANDARD}, {"Ravi", TECH, PRIORITY},
+        {"Sara", JUNCTION, STANDARD}, {"Tara", TECH, STANDARD},
+        {"Uma", JUNCTION, STANDARD}, {"Vikram", PINE, STANDARD},
+        {"Zoya", SOUTH_GATE, PRIORITY}, {"Anil", PINE, STANDARD},
+        {"Diya", SOUTH_GATE, STANDARD}, {"Farah", PINE, STANDARD},
+        {"Gita", MARKET, PRIORITY}, {"Hari", MARKET, STANDARD},
+        {"Jaya", OAK, STANDARD}, {"Kiran", TECH, STANDARD},
+        {"Meera", EAST, PRIORITY}
+    };
+
+    campus->graph = (Graph){0};
+    campus->state = (CampusState){0};
+    campus->destination = DESTINATION;
+    campus->history_count = 0;
+    for (size_t i = 0; i < sizeof stops / sizeof stops[0]; ++i)
+        graph_add_stop(&campus->graph, stops[i]);
+    for (size_t i = 0; i < sizeof roads / sizeof roads[0]; ++i)
+        graph_add_road(&campus->graph, roads[i].from, roads[i].to, roads[i].minutes);
+    memcpy(campus->state.buses, fleet, sizeof fleet);
+    campus->state.bus_count = (int)(sizeof fleet / sizeof fleet[0]);
+    route_active_buses(campus, NULL);
+    for (size_t i = 0; i < sizeof requests / sizeof requests[0]; ++i)
+        campus_request(campus, 201 + (int)i, requests[i].name, requests[i].pickup,
+                       requests[i].priority);
+    campus->history_count = 0;
+}
