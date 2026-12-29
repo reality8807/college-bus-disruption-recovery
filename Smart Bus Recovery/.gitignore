@@ -1,0 +1,7 @@
+bengaluru-gtfs.zip
+transit-index.json
+bengaluru-central-osm.json
+bengaluru-city-osm.json
+
+.vercel
+/dist/

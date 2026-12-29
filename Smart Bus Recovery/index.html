@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="description" content="Prototype that recommends direct or one-transfer BMTC bus journeys after a simulated breakdown.">
+  <title>BMTC Bus Disruption Recovery</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="styles.css?v=passenger-copy-1">
+  <script src="vendor/leaflet/leaflet.js" defer></script>
+  <script src="basemap.js?v=1" defer></script>
+  <script src="app.js?v=route-catalog-search-1" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div><p class="eyebrow">BMTC SERVICE RECOVERY</p><h1>Bus disruption recovery</h1></div>
+  </header>
+  <main>
+    <section class="toolbar" aria-label="Map controls">
+      <button id="refresh" type="button">Refresh buses</button>
+      <span id="feed-state" class="feed-state" role="status">Connecting to the BMTC position feed…</span>
+    </section>
+    <section class="map-layout">
+      <div class="map-panel">
+        <div class="map-surface">
+          <div id="map" role="application" aria-label="OpenStreetMap with live BMTC buses, simulated buses, and bus stops"></div>
+          <div class="map-legend" role="group" aria-label="Map legend">
+            <span class="map-key-row"><i class="stop-key" aria-hidden="true"></i>Bus stop</span>
+            <span class="map-key-row"><i class="bus-symbol" aria-hidden="true"></i>Bus</span>
+            <span class="map-key-row"><i class="breakdown-symbol" aria-hidden="true">×</i>Breakdown</span>
+            <div id="journey-legend" class="journey-legend" hidden>
+              <span class="map-key-row"><i class="journey-key" aria-hidden="true"></i>Walk</span>
+              <span id="bus-journey-key" class="map-key-row"><i class="journey-key bus" aria-hidden="true"></i>Bus journey</span>
+            </div>
+          </div>
+        </div>
+        <div class="map-settings" role="group" aria-label="Map settings">
+          <div class="map-layer-control" role="group" aria-label="Visible map layers">
+            <label><input id="show-stops" type="checkbox" checked> BMTC bus stops</label>
+            <label><input id="show-live-buses" type="checkbox" checked> Live BMTC buses</label>
+            <label><input id="show-scenario-bus" type="checkbox" checked> Simulated fleet</label>
+          </div>
+          <label for="basemap-mode">Map detail
+            <select id="basemap-mode">
+              <option value="local" selected>Low data (local)</option>
+              <option value="online">Detailed online</option>
+            </select>
+          </label>
+          <label for="area">Map area
+            <select id="area">
+              <option value="majestic">Majestic</option>
+              <option value="yelahanka">Yelahanka</option>
+              <option value="hebbal">Hebbal</option>
+              <option value="peenya">Peenya</option>
+              <option value="indiranagar">Indiranagar</option>
+              <option value="koramangala">Koramangala</option>
+              <option value="whitefield">Whitefield</option>
+              <option value="marathahalli">Marathahalli</option>
+              <option value="krpuram">KR Puram</option>
+              <option value="electroniccity">Electronic City</option>
+              <option value="banashankari">Banashankari</option>
+              <option value="kengeri">Kengeri</option>
+              <option value="yeshwanthpur">Yeshwanthpur</option>
+            </select>
+          </label>
+          <span id="stop-layer-count">Loading stop locations…</span>
+        </div>
+        <div id="basemap-status" class="basemap-status" role="status">Loading local street map…</div>
+      </div>
+      <aside class="map-tools" aria-label="Bus search and route recovery">
+        <div class="map-tools-nav" role="group" aria-label="Map tools">
+          <button id="bus-tools-button" type="button" aria-controls="bus-tools" aria-pressed="true">Find buses</button>
+          <button id="recovery-tools-button" type="button" aria-controls="recovery-tools" aria-pressed="false">Find a route</button>
+        </div>
+        <div id="map-tools-body" class="map-tools-body">
+        <aside id="bus-tools" class="bus-details" aria-labelledby="bus-details-title">
+          <h2 id="bus-details-title">BMTC routes</h2>
+          <label for="route-search">Route number</label>
+          <input id="route-search" class="wide-input" type="search" placeholder="e.g. 600-F, K-2, 500-A" autocomplete="off">
+          <p id="route-search-help" class="muted" role="status">Loading routes…</p>
+          <div id="route-results" class="route-results"></div>
+          <button id="route-results-more" type="button" aria-controls="route-results" hidden>Show more routes</button>
+          <div id="route-details" class="route-details"></div>
+          <hr>
+          <h3>Find a vehicle</h3>
+          <label for="bus-search">Registration number</label>
+          <div class="search-row"><input id="bus-search" type="search" list="bus-options" placeholder="e.g. KA57F2046" autocomplete="off"><datalist id="bus-options"></datalist><button id="find-bus" type="button">Find</button></div>
+          <p id="search-help" class="muted" role="status">Try SIM-KBS-314 for a simulated bus.</p>
+          <div id="selected-details" class="selected-details"></div>
+          <details class="incident-menu">
+            <summary>Simulate a breakdown</summary>
+            <div class="incident-controls">
+              <p id="incident-help" class="muted">Select a bus first.</p>
+              <button id="simulate-breakdown" type="button" disabled>Break down selected bus</button>
+              <button id="clear-breakdown" type="button" hidden>End breakdown simulation</button>
+            </div>
+          </details>
+          <div id="selected-stops"></div>
+        </aside>
+        <section id="recovery-tools" class="recovery-panel" aria-labelledby="recovery-title" hidden>
+          <h2 id="recovery-title">Find another bus</h2>
+          <label for="destination-stop">Enter destination stop</label>
+          <input id="destination-stop" class="wide-input" type="search" list="destination-options" aria-describedby="destination-help" placeholder="Search by stop name" autocomplete="off">
+          <datalist id="destination-options"></datalist>
+          <p id="destination-help" class="recovery-empty" role="status" hidden></p>
+          <button id="find-recovery" type="button" disabled>Find bus options</button>
+          <div id="recovery-results" class="recovery-results" aria-live="polite"><p class="empty-detail recovery-start">Simulate a breakdown under Find buses to start.</p></div>
+        </section>
+        </div>
+      </aside>
+    </section>
+  </main>
+  <footer>Bengaluru-wide street graph © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors (ODbL)</a> · Live positions: <a href="https://github.com/reclaimchennai/India_GTFS" target="_blank" rel="noreferrer">Bengaluru GTFS Realtime mirror</a> · Stop names: <a href="https://github.com/Vonter/bmtc-gtfs/tree/main/csv" target="_blank" rel="noreferrer">BMTC GTFS stops (ODbL)</a></footer>
+</body>
+</html>

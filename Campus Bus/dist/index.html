@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Try a campus bus disruption and explore the C algorithms that reroute buses and rebook students.">
+  <title>Bus Route Management System</title>
+  <link rel="stylesheet" href="styles.css?v=8">
+  <script src="app.js?v=10" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="title">Bus Route Management System</h1>
+  </header>
+  <main id="top">
+    <section class="wrap simulator" id="simulator" aria-labelledby="title">
+      <p id="loading" role="status">Loading the C routing engine…</p>
+      <div id="workspace" hidden>
+        <div class="scenario">
+          <div class="scenario-picker">
+            <label for="scenario">Sample network</label>
+            <select id="scenario">
+              <option value="demo" selected>Dispatch demo</option>
+              <option value="radial">Campus Ring</option>
+              <option value="extended">Extended campus</option>
+              <option value="quick">Small campus</option>
+            </select>
+          </div>
+          <div class="control-row"><button type="button" id="undo">Undo <span id="depth"></span></button><button type="button" id="reset">Reset</button></div>
+        </div>
+        <div class="metrics" aria-label="Network summary">
+          <div><span>Buses ready</span><strong id="ready"></strong></div>
+          <div><span>Seats booked</span><strong id="booked"></strong></div>
+          <div><span>Riders waiting</span><strong id="queued"></strong></div>
+          <div><span>Closed roads</span><strong id="closed"></strong></div>
+        </div>
+        <div class="map-workspace">
+          <div class="map-card">
+            <div class="card-head"><h3>Campus route map</h3></div>
+            <div id="map-view" class="map-view" role="region" aria-label="Campus route map. Use left and right to select a road and Enter to close or reopen it." tabindex="0">
+              <div class="map-stage">
+                <canvas id="map" width="720" height="480" role="img" aria-label="Campus road network with buses at their starting depots."></canvas>
+                <div id="map-buses"></div>
+              </div>
+            </div>
+            <div class="legend"><span><i class="bus-key" aria-hidden="true">1</i> Starting depot</span><span><i class="green"></i> Bus route</span><span><i class="gray"></i> Open road</span><span><i class="red"></i> Closed road</span><span id="route-legend" hidden><i class="yellow"></i> Route query</span></div>
+            <p class="map-status" id="map-status" role="status"></p>
+          </div>
+          <div class="map-sidebar">
+            <section class="panel" aria-labelledby="activity-title"><h3 id="activity-title">Activity</h3><ol class="activity" id="activity" aria-live="polite"></ol></section>
+            <section class="panel route-search" aria-labelledby="route-title">
+              <h3 id="route-title">Find a route</h3>
+              <form id="route-form">
+                <label>From<select id="from" required></select></label>
+                <label>To<select id="to" required></select></label>
+                <button type="submit">Find fastest path</button>
+              </form>
+              <p id="route-result" class="feedback" role="status"></p>
+            </section>
+          </div>
+        </div>
+        <div class="fleet" id="fleet"></div>
+          <section class="panel heap-panel" aria-labelledby="trace-title">
+            <h3 id="trace-title">Fibonacci heap explorer</h3>
+            <div class="heap-header"><p id="heap-route"></p><button id="heap-example" type="button">Jump to key decrease</button></div>
+            <div id="heap-counts" class="trace-metrics"></div>
+            <div class="heap-controls">
+              <button id="heap-prev" type="button">Previous</button>
+              <div><label id="heap-step-label" for="heap-slider"></label><input id="heap-slider" type="range" min="0" step="1" value="0"></div>
+              <button id="heap-next" type="button">Next</button>
+            </div>
+            <div class="heap-explanation" aria-live="polite"><strong id="heap-action"></strong><p id="heap-detail"></p></div>
+            <p class="heap-caption">Heap after this step · Each line connects a parent to a child</p>
+            <div id="heap-forest" role="region" aria-label="Fibonacci heap trees" tabindex="0"></div>
+          </section>
+        <div class="operations tools">
+          <section class="panel" aria-labelledby="riders-title">
+            <h3 id="riders-title">Riders &amp; waiting lists</h3>
+            <form id="lookup-form" class="inline-form"><label for="lookup">Find student by ID</label><div><input id="lookup" type="number" min="1" max="2147483647" placeholder="103" required><button type="submit">Find</button></div></form>
+            <p id="lookup-result" class="feedback" role="status"></p>
+            <div class="roster-picker">
+              <label for="rider-group">Show riders</label>
+              <select id="rider-group"></select>
+            </div>
+            <div class="riders" id="riders"></div>
+          </section>
+          <section class="panel" aria-labelledby="tools-title">
+            <h3 id="tools-title">Seat booking</h3>
+            <form id="book-form">
+              <div class="form-grid">
+                <label>Student ID<input id="student-id" type="number" min="1" max="2147483647" placeholder="104" required></label>
+                <label>Name<input id="student-name" maxlength="63" placeholder="Alex" required></label>
+                <label>Pickup<select id="pickup" required></select></label>
+                <label>Priority<select id="priority"><option value="0">Standard</option><option value="1">Priority</option></select></label>
+              </div>
+              <button type="submit">Request seat</button>
+            </form>
+            <p id="book-result" class="feedback" role="status"></p>
+          </section>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</body>
+</html>
